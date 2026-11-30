@@ -1,19 +1,17 @@
 # swift-moonshine-coreml
 
-Speech-to-text on Apple devices, with no network: [Moonshine Streaming
-Tiny](https://huggingface.co/UsefulSensors/moonshine-streaming-tiny) (English) converted to Core ML for the Neural
-Engine, and the Swift code that runs it. It was built to transcribe on an Apple Watch, and builds for iOS and macOS too.
-
-It's push-to-talk: record up to 15 s, then transcribe the whole recording. On an Apple Watch Series 9, 9.6 s of speech
-becomes text 354 ms after the recording ends.
+A Swift package for on-device speech-to-text with
+[Moonshine Streaming Tiny](https://huggingface.co/UsefulSensors/moonshine-streaming-tiny) (English), converted to
+Core ML for the Neural Engine. It runs the [Core ML models](https://huggingface.co/dantrejo03/moonshine-coreml) and
+turns a recording of up to 15 s into text, a whole recording at a time. On an Apple Watch Series 9, a 9.6 s recording
+transcribes in 354 ms.
 
 ## Requirements
 
-- iOS 18, macOS 15 or watchOS 11, for `MLState`, which holds the decoder's self-attention cache.
-- On the Mac, Apple silicon. The package uses Swift's `Float16`, which doesn't exist on Intel Macs, so building for
-  Intel macOS stops with an error that says so. A universal macOS app has to remove x86_64 from its Architectures.
-  iPhones, every Apple Watch (arm64 and arm64_32) and the iOS Simulator, even on an Intel Mac, aren't affected.
-- On a watch, it has been measured on a Series 9 only.
+- iOS 18, macOS 15 or watchOS 11.
+- Swift 6 (Xcode 16 or later).
+- On the Mac, Apple silicon only: a universal macOS app has to remove x86_64 from its architectures.
+- On Apple Watch, tested on a Series 9 only.
 
 ## Installation
 
