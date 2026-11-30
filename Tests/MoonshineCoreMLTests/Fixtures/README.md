@@ -1,29 +1,24 @@
 # Test fixtures
 
-Reference data for checking the package against real models end to end. About 2 MB.
+Recordings and what the original model makes of them, for checking the package against real models end to end.
+About 1.7 MB.
 
 | File | What it is |
 |---|---|
-| `beckett.wav` | 10 s of speech, 16 kHz mono 16-bit. One utterance. It's in `Sources/MoonshineCoreML/Resources/`, not here: the on-device check ships it. |
-| `two_cities_16k.wav` | 44 s of speech, 16 kHz mono 16-bit, the opening of *A Tale of Two Cities*. Four utterances. |
-| `reference_transcripts.json` | What the models must produce for those recordings, and each token's text on its own. |
+| `clips.json` | For each LibriSpeech recording: its `sample_count`, `real_encoder_frame_count`, and the `hugging_face_token_ids` and `hugging_face_transcript` the original model gives. |
+| `*.f32` | The recordings, raw little-endian float32, 16 kHz mono. |
 
-## `reference_transcripts.json`
+`clips.json` lists 6 recordings, but only 5 have their audio here:
 
-- `models`: the Hugging Face repository and the release the expected tokens are for. A release with other weights can
-  transcribe differently, so this data is only valid for that release. The tokens were produced with v1.0, whose
-  weights v1.1 shares unchanged.
-- `single_token_texts`: the tokenizer's text for each of the 32,768 token ids on its own; `null` where the tokenizer
-  must fail (an empty entry).
-- `recordings[]`: `audio_file`, `sample_count` and the SHA-256 of the samples as little-endian float32 (to confirm the
-  audio was read identically), and `utterances[]`: each one's `start_sample` and `end_sample` within the recording, and
-  the `final_token_ids` and `final_text` its final transcript must have.
+- `7729-102255-0028.f32` is in `Sources/MoonshineCoreML/Resources/`, because the on-device check ships it.
+- `4507-16021-0047` is 35 s, longer than the transcriber takes, so its audio (2.2 MB) is left out.
 
-The expected tokens come from the Python reference pipeline the Core ML conversion was validated with, run on the same
-float16 models.
+Both files come unchanged from `data/watch_benchmark/` in the conversion repo
+([moonshine-coreml](https://github.com/dantrejo03/moonshine-coreml)), written by its
+`scripts/export_watch_benchmark_clips.py`. The tokens are from Hugging Face's `generate()` on the original PyTorch
+model, and the transcripts are `tokenizer.decode(tokens, skip_special_tokens=True)`.
 
 ## Attribution
 
-Both recordings are from the test assets of [Moonshine](https://github.com/moonshine-ai/moonshine-v2), Copyright (c)
-2025 Moonshine AI, released under the MIT License, whose terms are the same as this package's [LICENSE](../../../LICENSE).
-*A Tale of Two Cities* (Charles Dickens, 1859) is in the public domain.
+The recordings are from [LibriSpeech](https://www.openslr.org/12) test-clean (Panayotov et al., 2015), released under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

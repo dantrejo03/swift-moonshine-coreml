@@ -1,109 +1,81 @@
+import Foundation
 import Testing
 @testable import MoonshineCoreML
 
-/// The tests build a synthetic tokenizer.bin: a full-size vocabulary of placeholder entries, with the ids under test
-/// set to the bytes each test needs. No real tokenizer file is required.
+/// The tokenizer on a small hand-written tokenizer.json with the real one's structure. The expected texts are what
+/// Hugging Face's tokenizer.decode(ids, skip_special_tokens=True) gives for the same pieces in the real tokenizer.
+/// DownloadedModelsTests checks the real tokenizer against Hugging Face's transcripts.
 struct TokenizerTests {
-    static let wordStartMarker = "▁"
+    static let moonshineDecoderChain = #"""
+        {"type": "Sequence", "decoders": [
+            {"type": "Replace", "pattern": {"String": "▁"}, "content": " "},
+            {"type": "ByteFallback"},
+            {"type": "Fuse"},
+            {"type": "Strip", "content": " ", "start": 1, "stop": 0}
+        ]}
+        """#
 
-    /// Token ids used by the tests, chosen away from the real special and byte-fallback ranges.
-    enum TestTokenID {
-        static let hello = 1000
-        static let world = 1001
-        static let comma = 1002
-        static let special = 1003
-        static let empty = 1004
-        static let lone0xE2 = 1005
-        static let lone0x82 = 1006
-        static let lone0xAC = 1007
-        static let long = 1008
-    }
-
-    static let longEntry = String(repeating: "a", count: 300)
-
-    static let entriesByTokenID: [Int: [UInt8]] = [
-        TestTokenID.hello: Array("\(wordStartMarker)Hello".utf8),
-        TestTokenID.world: Array("\(wordStartMarker)world".utf8),
-        TestTokenID.comma: Array(",".utf8),
-        TestTokenID.special: Array("<<ST_0>>".utf8),
-        TestTokenID.empty: [],
-        TestTokenID.lone0xE2: [0xE2],
-        TestTokenID.lone0x82: [0x82],
-        TestTokenID.lone0xAC: [0xAC],
-        TestTokenID.long: Array(longEntry.utf8),
-    ]
-
-    static func tokenizerFileBytes(entryCount: Int = TinyModel.Tokens.vocabularySize) -> [UInt8] {
-        var fileBytes: [UInt8] = []
-        for tokenID in 0 ..< entryCount {
-            let entry = entriesByTokenID[tokenID] ?? Array("x".utf8)
-            if entry.count < 128 {
-                fileBytes.append(UInt8(entry.count))
-            } else {
-                fileBytes += [UInt8(entry.count % 128 + 128), UInt8(entry.count / 128)]
+    static func tokenizerFile(decoderChain: String = moonshineDecoderChain) -> Data {
+        Data(#"""
+            {
+                "added_tokens": [
+                    {"id": 0, "content": "<unk>", "special": true},
+                    {"id": 1, "content": "<s>", "special": true},
+                    {"id": 2, "content": "</s>", "special": true},
+                    {"id": 13, "content": "<<ST_0>>", "special": true}
+                ],
+                "model": {
+                    "type": "BPE", "byte_fallback": true,
+                    "vocab": {"<unk>": 0, "<s>": 1, "</s>": 2, "<0x20>": 3, "<0x80>": 4, "<0x99>": 5, "<0xE2>": 6,
+                              "▁don": 7, "t": 8, "▁": 9, ".": 10, "▁a": 11, "▁hi": 12, "\u03af": 14, "\u1f77": 15}
+                },
+                "decoder": \#(decoderChain)
             }
-            fileBytes += entry
+            """#.utf8)
+    }
+
+    static func makeTokenizer() throws -> Tokenizer {
+        try Tokenizer(tokenizerFileData: tokenizerFile(), vocabularySize: 16)
+    }
+
+    @Test(arguments: [
+        // Specials dropped; <0xE2><0x80><0x99> is ’; a lone <0xE2> is U+FFFD; one leading space stripped.
+        ([1, 7, 6, 4, 5, 8, 9, 10, 6, 11, 2, 13], "don’t .\u{FFFD} a"),
+        // Only one leading space is stripped, whether it came from ▁ or from a byte.
+        ([9, 12], " hi"),
+        ([3, 12], " hi"),
+        // A run of bytes that isn't valid UTF-8 as a whole becomes one U+FFFD per byte, the valid ’ in it included.
+        ([6, 6, 4, 5], "\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}"),
+        ([1, 2], ""),
+    ])
+    func decodesAsHuggingFaceDoes(tokenIDs: [Int], expectedText: String) throws {
+        #expect(try Self.makeTokenizer().text(forTokenIDs: tokenIDs) == expectedText)
+    }
+
+    /// ί with tonos and with oxia are canonically equivalent, so Swift's == can't tell them apart: compare scalars.
+    @Test func canonicallyEquivalentPiecesStayDistinct() throws {
+        let tokenizer = try Self.makeTokenizer()
+        #expect(try tokenizer.text(forTokenIDs: [14]).unicodeScalars.map(\.value) == [0x03AF])
+        #expect(try tokenizer.text(forTokenIDs: [15]).unicodeScalars.map(\.value) == [0x1F77])
+    }
+
+    @Test func tokenOutsideTheVocabularyIsAnError() throws {
+        let tokenizer = try Self.makeTokenizer()
+        #expect(throws: Moonshine.Error.self) { try tokenizer.text(forTokenIDs: [16]) }
+    }
+
+    @Test func anotherDecoderChainIsAnError() {
+        let withoutStrip = #"{"type": "Sequence", "decoders": [{"type": "Replace", "pattern": {"String": "▁"}, "content": " "}, {"type": "ByteFallback"}, {"type": "Fuse"}]}"#
+        let error = #expect(throws: Moonshine.Error.self) {
+            try Tokenizer(tokenizerFileData: Self.tokenizerFile(decoderChain: withoutStrip), vocabularySize: 16)
         }
-        return fileBytes
+        #expect(error?.description.contains("decoder chain") == true)
     }
 
-    let tokenizer: Moonshine.Tokenizer
-
-    init() throws {
-        tokenizer = try Moonshine.Tokenizer(tokenizerFileBytes: Self.tokenizerFileBytes())
-    }
-
-    @Test func wordStartMarkersBecomeSpacesAndEndsAreTrimmed() throws {
-        let text = try tokenizer.text(forTokenIDs: [TestTokenID.hello, TestTokenID.comma, TestTokenID.world])
-        #expect(text == "Hello, world")
-    }
-
-    @Test func specialTokensContributeNothing() throws {
-        let text = try tokenizer.text(forTokenIDs: [TestTokenID.special, TestTokenID.hello, TestTokenID.special])
-        #expect(text == "Hello")
-    }
-
-    @Test func noTokensMakeEmptyText() throws {
-        #expect(try tokenizer.text(forTokenIDs: []) == "")
-    }
-
-    @Test func byteFallbackTokensJoinIntoOneCharacter() throws {
-        // "€" is E2 82 AC: three single-byte tokens that only make a character together.
-        let text = try tokenizer.text(forTokenIDs: [TestTokenID.lone0xE2, TestTokenID.lone0x82, TestTokenID.lone0xAC])
-        #expect(text == "€")
-    }
-
-    @Test func incompleteUTF8SequenceBecomesQuestionMarks() throws {
-        // E2 82 without its third byte: neither byte starts a whole sequence.
-        let text = try tokenizer.text(forTokenIDs: [TestTokenID.hello, TestTokenID.lone0xE2, TestTokenID.lone0x82])
-        #expect(text == "Hello??")
-    }
-
-    @Test func entryLongerThan127BytesUsesTwoLengthBytes() throws {
-        #expect(try tokenizer.text(forTokenIDs: [TestTokenID.long]) == Self.longEntry)
-    }
-
-    @Test func emptyEntryIsAnError() {
-        #expect(throws: Moonshine.Error.self) { try tokenizer.text(forTokenIDs: [TestTokenID.empty]) }
-    }
-
-    @Test func tokenOutsideTheVocabularyIsAnError() {
-        #expect(throws: Moonshine.Error.self) {
-            try tokenizer.text(forTokenIDs: [TinyModel.Tokens.vocabularySize])
+    @Test func aVocabularyThatDoesntCoverTheModelsIsAnError() {
+        let error = #expect(throws: Moonshine.Error.self) {
+            try Tokenizer(tokenizerFileData: Self.tokenizerFile(), vocabularySize: 17)
         }
-        #expect(throws: Moonshine.Error.self) { try tokenizer.text(forTokenIDs: [-1]) }
-    }
-
-    @Test func wrongEntryCountIsAnError() {
-        #expect(throws: Moonshine.Error.self) {
-            try Moonshine.Tokenizer(tokenizerFileBytes: Self.tokenizerFileBytes(entryCount: 100))
-        }
-    }
-
-    @Test func truncatedFileIsAnError() {
-        let fileBytes = Self.tokenizerFileBytes()
-        #expect(throws: Moonshine.Error.self) {
-            try Moonshine.Tokenizer(tokenizerFileBytes: Array(fileBytes.dropLast()))
-        }
+        #expect(error?.description.contains("no text for 1 of the model's 17 token ids, starting with 16") == true)
     }
 }

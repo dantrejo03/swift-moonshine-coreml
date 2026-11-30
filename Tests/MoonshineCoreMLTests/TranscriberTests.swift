@@ -3,21 +3,32 @@ import Testing
 @testable import MoonshineCoreML
 
 struct TranscriberTests {
-    @Test func maximumUtteranceDurationIs15Point36Seconds() {
-        #expect(Moonshine.Transcriber.maximumUtteranceDuration == .milliseconds(15_360))
-    }
-
-    @Test func zeroUpdateIntervalIsAnError() async throws {
-        let error = await #expect(throws: Moonshine.Error.self) {
-            try await Moonshine.Transcriber(modelsDirectory: URL(filePath: "/nonexistent"), updateInterval: .zero)
-        }
-        #expect(error?.description.contains("update interval") == true)
-    }
-
     @Test func missingModelsSayWhereToGetThem() async throws {
         let error = await #expect(throws: Moonshine.Error.self) {
             try await Moonshine.Transcriber(modelsDirectory: URL(filePath: "/nonexistent"))
         }
         #expect(error?.description.contains(ModelsDirectory.downloadInstructionsURL) == true)
+        #expect(error?.description.contains("AudioEncoder.mlmodelc, TextDecoder.mlmodelc, audio_positions.f32") == true)
+    }
+
+    /// Models/ as downloaded holds .mlpackage files, which the transcriber can't load.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: RepositoryPaths.downloadedModels.path)))
+    func uncompiledModelsSayToCompileThem() async throws {
+        let error = await #expect(throws: Moonshine.Error.self) {
+            try await Moonshine.Transcriber(modelsDirectory: RepositoryPaths.downloadedModels)
+        }
+        #expect(error?.description.contains("AudioEncoder.mlpackage and TextDecoder.mlpackage") == true)
+    }
+
+    @Test func emptyAudioIsAnError() {
+        #expect(throws: Moonshine.Error.self) { try Moonshine.Transcriber.checkRecordingLength(sampleCount: 0) }
+    }
+
+    @Test func audioOver15SecondsIsAnError() throws {
+        try Moonshine.Transcriber.checkRecordingLength(sampleCount: 240_000)
+        let error = #expect(throws: Moonshine.Error.self) {
+            try Moonshine.Transcriber.checkRecordingLength(sampleCount: 240_001)
+        }
+        #expect(error?.description.contains("Split it") == true)
     }
 }
