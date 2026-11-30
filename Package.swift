@@ -11,14 +11,14 @@ let package = Package(
     targets: [
         .target(
             name: "MoonshineCoreML",
-            // The on-device check's test recording (Transcriber.checkOnThisDevice), 10 s, 312 KB.
-            resources: [.copy("Resources/beckett.wav")]
+            // The on-device check's test recording (Transcriber.checkOnThisDevice): 9.6 s of LibriSpeech, 614 KB.
+            resources: [.copy("Resources/7729-102255-0028.f32")]
         ),
         .testTarget(
             name: "MoonshineCoreMLTests",
             dependencies: ["MoonshineCoreML"],
-            // Recordings and expected transcripts for end-to-end checks against real models.
-            resources: [.copy("Fixtures")]
+            // Recordings and expected transcripts, read from the checkout (RepositoryPaths), not from the bundle.
+            exclude: ["Fixtures"]
         ),
     ]
 )
