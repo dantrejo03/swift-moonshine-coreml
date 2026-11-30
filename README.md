@@ -110,10 +110,10 @@ models are skipped and the rest still run.
 
 Each package version works with one model release, which its `scripts/download_models.sh` downloads:
 
-| Package | Models |
-|---|---|
+| Package      | Models                                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0.1.0, 0.2.0 | [moonshine-streaming-tiny-coreml](https://huggingface.co/dantrejo03/moonshine-streaming-tiny-coreml) v1.1: the streaming conversion, with tentative transcripts while audio arrives |
-| 0.3.0 | [moonshine-coreml](https://huggingface.co/dantrejo03/moonshine-coreml) at `30f5709`: push-to-talk |
+| 0.3.0        | [moonshine-coreml](https://huggingface.co/dantrejo03/moonshine-coreml) at `30f5709`: push-to-talk                                                                                   |
 
 ## Performance
 
@@ -121,12 +121,12 @@ Measured on an Apple Watch Series 9 (watchOS 26.3) with the same pipeline, in th
 ([moonshine-coreml](https://github.com/dantrejo03/moonshine-coreml)). Medians of 5 runs per recording, after 1 warm-up:
 
 | Recording | From the end of the recording to the text |
-|---|---|
-| 1.3 s | 72 ms |
-| 3.7 s | 175 ms |
-| 5.8 s | 279 ms |
-| 9.6 s | 354 ms |
-| 15.0 s | 919 ms |
+| --------- | ----------------------------------------- |
+| 1.3 s     | 72 ms                                     |
+| 3.7 s     | 175 ms                                    |
+| 5.8 s     | 279 ms                                    |
+| 9.6 s     | 354 ms                                    |
+| 15.0 s    | 919 ms                                    |
 
 - Each decoder step takes 12.3 ms, from the first token to the last.
 - Memory: 24 MB while transcribing, 29 MB at peak.
@@ -143,19 +143,6 @@ original model in PyTorch on the same recordings.
 - Recordings of at most 15 s. Split longer audio into several.
 - Push-to-talk: transcription starts after the recording ends, not while the person speaks.
 - Decoding is greedy: the top-scoring token at each step.
-
-## Glossary
-
-These terms mean one thing each, in code, comments and docs.
-
-| Term | Means |
-|---|---|
-| **sample** | One 16 kHz mono audio value, a `Float` in [-1, 1]. |
-| **recording** | The audio one `transcribe` call takes, at most 15 s (240,000 samples). |
-| **audio frame** | 80 samples (5 ms): the embedder's unit. |
-| **encoder frame** | One row of encoder output, 320 values covering 20 ms of audio (4 audio frames). A recording makes at most 750. |
-| **chunk** | 256 encoder frames: what the encoder takes in one call. Every chunk but the last keeps its first 240. |
-| **token** | One id the decoder picks; the tokenizer turns tokens into text. |
 
 ## License
 
