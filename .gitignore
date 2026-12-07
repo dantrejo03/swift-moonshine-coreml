@@ -1,8 +1,6 @@
 .build/
 .swiftpm/
 .DS_Store
-internal/
 .venv/
-# Downloaded by scripts/download_models.sh. Anchored: Sources/MoonshineCoreML/Models/ is code.
+# Downloaded by scripts/download_models.sh.
 /Models/
-/Models.partial/

@@ -58,28 +58,10 @@ enum DecoderTable: String, CaseIterable {
         let data = try Data(contentsOf: modelsDirectory.appending(path: fileName))
         guard data.count == valueCount * MemoryLayout<Float>.stride else {
             throw Moonshine.Error(
-                "\(fileName) has \(data.count) bytes; this version of MoonshineCoreML expects \(valueCount) float32 values")
+                "\(fileName) has \(data.count) bytes; this version of MoonshineBatch expects \(valueCount) float32 values")
         }
         return [Float](unsafeUninitializedCapacity: valueCount) { buffer, initializedCount in
             initializedCount = data.copyBytes(to: buffer) / MemoryLayout<Float>.stride
-        }
-    }
-}
-
-extension MLModel {
-    func requireShape(_ expectedShape: [Int], ofInput name: String) throws {
-        try requireShape(expectedShape, name: name, description: modelDescription.inputDescriptionsByName[name])
-    }
-
-    func requireShape(_ expectedShape: [Int], ofOutput name: String) throws {
-        try requireShape(expectedShape, name: name, description: modelDescription.outputDescriptionsByName[name])
-    }
-
-    private func requireShape(_ expectedShape: [Int], name: String, description: MLFeatureDescription?) throws {
-        let shape = description?.multiArrayConstraint?.shape.map(\.intValue)
-        guard shape == expectedShape else {
-            throw Moonshine.Error("the model's \(name) is \(shape.map { "\($0)" } ?? "missing"); this version of "
-                + "MoonshineCoreML expects \(expectedShape). Are the models from the release it works with?")
         }
     }
 }

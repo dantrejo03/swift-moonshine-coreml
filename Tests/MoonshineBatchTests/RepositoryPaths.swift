@@ -4,11 +4,12 @@ import Foundation
 enum RepositoryPaths {
     static let root = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    /// Where scripts/download_models.sh puts the models.
-    static let downloadedModels = root.appending(path: "Models")
-    static let fixtures = root.appending(path: "Tests/MoonshineCoreMLTests/Fixtures")
+    /// Where scripts/download_models.sh puts the batch models, the decoder's tables and the tokenizer.
+    static let downloadedModels = root.appending(path: "Models/batch")
+    static let downloadedTokenizer = downloadedModels.appending(path: "tokenizer.json")
+    static let fixtures = root.appending(path: "Tests/MoonshineBatchTests/Fixtures")
     /// The library's resources: the device check's recording lives there, since the package ships it.
-    static let libraryResources = root.appending(path: "Sources/MoonshineCoreML/Resources")
+    static let libraryResources = root.appending(path: "Sources/MoonshineBatch/Resources")
 
     /// A clip's audio: a fixture, or the library's own recording.
     static func clipAudio(named fileName: String) -> URL {

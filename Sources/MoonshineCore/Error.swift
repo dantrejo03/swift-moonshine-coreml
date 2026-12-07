@@ -4,7 +4,7 @@ extension Moonshine {
     public struct Error: Swift.Error, CustomStringConvertible {
         public let description: String
 
-        init(_ description: String) {
+        package init(_ description: String) {
             self.description = description
         }
     }

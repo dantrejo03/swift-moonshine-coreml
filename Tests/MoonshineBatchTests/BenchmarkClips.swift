@@ -1,5 +1,5 @@
 import Foundation
-@testable import MoonshineCoreML
+@testable import MoonshineBatch
 
 /// One clip of Fixtures/clips.json: LibriSpeech audio and what Hugging Face's original model makes of it.
 struct BenchmarkClip: Decodable {

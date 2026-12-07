@@ -1,5 +1,5 @@
 import Testing
-@testable import MoonshineCoreML
+@testable import MoonshineBatch
 
 struct ModelShapeTests {
     @Test func encoderFrameCountsAreHuggingFaces() throws {
@@ -17,6 +17,6 @@ struct ModelShapeTests {
     }
 
     @Test func maximumRecordingDurationIs15Seconds() {
-        #expect(Moonshine.Transcriber.maximumRecordingDuration == .seconds(15))
+        #expect(Moonshine.BatchTranscriber.maximumRecordingDuration == .seconds(15))
     }
 }

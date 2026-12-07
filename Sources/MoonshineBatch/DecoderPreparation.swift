@@ -1,14 +1,15 @@
 import Accelerate
 import CoreML
-import CoreVideo
 
-/// What the decoder needs once per clip, before its loop: the clip's encoder frames with their positions added, padded
-/// to 750, and the cross-attention mask that hides the padding. Nothing here depends on the tokens picked later.
+/// What the text decoder needs once per recording, before its loop: the recording's encoder frames with their positions
+/// added, padded to 750, and the cross-attention mask that hides the padding. Nothing here depends on the tokens picked
+/// later, so every decoder step reuses it.
 struct DecoderPreparation {
     struct PreparedInputs {
-        /// float16 [1, 750, 320]: the clip's frames plus their positions, then zeros.
+        /// float16 [1, 750, 320]: the recording's frames plus their positions, then zeros. Surface-backed, so Core ML
+        /// hands the same memory to every decoder step without copying it.
         let positionedEncoderFrames: MLMultiArray
-        /// float16 [1, 1, 1, 750]: 0 for each of the clip's frames, disallowedScore for the padding.
+        /// float16 [1, 1, 1, 750]: 0 for each of the recording's frames, disallowedScore for the padding.
         let crossAttentionMask: MLMultiArray
     }
 
@@ -19,7 +20,7 @@ struct DecoderPreparation {
         audioPositions = try DecoderTable.audioPositions.load(fromModelsDirectory: modelsDirectory)
     }
 
-    /// - Parameter encoderFrames: the clip's frames and no padding, 320 values each, one frame after another.
+    /// - Parameter encoderFrames: the recording's frames and no padding, 320 values each, one frame after another.
     func prepare(encoderFrames: [Float]) throws -> PreparedInputs {
         let channelCount = ModelShape.encoderChannelCount
         let (realFrameCount, extraValueCount) = encoderFrames.count.quotientAndRemainder(dividingBy: channelCount)
@@ -36,24 +37,10 @@ struct DecoderPreparation {
             crossAttentionMask: try Self.crossAttentionMask(realFrameCount: realFrameCount))
     }
 
-    /// In an IOSurface, memory the CPU and the Neural Engine share, so Core ML can hand the same frames to every decoder
-    /// step without copying them each time. Its rows may be padded, so it's written through its strides.
     private static func paddedFloat16Frames(_ positionedFrames: [Float], realFrameCount: Int) throws -> MLMultiArray {
         let channelCount = ModelShape.encoderChannelCount
-        let attributes = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary
-        var pixelBuffer: CVPixelBuffer?
-        let status = CVPixelBufferCreate(
-            kCFAllocatorDefault, channelCount, ModelShape.decoderFrameCount, kCVPixelFormatType_OneComponent16Half,
-            attributes, &pixelBuffer)
-        guard status == kCVReturnSuccess, let pixelBuffer else {
-            throw Moonshine.Error("couldn't make a float16 pixel buffer for the decoder's frames: CVReturn \(status)")
-        }
-        let paddedFrames = MLMultiArray(
-            pixelBuffer: pixelBuffer, shape: [1, NSNumber(value: ModelShape.decoderFrameCount), NSNumber(value: channelCount)])
-        // Every byte, row padding included: a new pixel buffer's memory isn't zeroed.
-        paddedFrames.withUnsafeMutableBytes { bytes, _ in
-            _ = bytes.initializeMemory(as: UInt8.self, repeating: 0)
-        }
+        let paddedFrames = try MLMultiArray.makeZeroedSurfaceBackedFloat16(
+            shape: [1, ModelShape.decoderFrameCount, channelCount])
         paddedFrames.withUnsafeMutableBufferPointer(ofType: Float16.self) { destination, strides in
             positionedFrames.withUnsafeBufferPointer { frames in
                 convertRowsToFloat16(
@@ -66,11 +53,9 @@ struct DecoderPreparation {
     }
 
     private static func crossAttentionMask(realFrameCount: Int) throws -> MLMultiArray {
-        let mask = try MLMultiArray(shape: [1, 1, 1, NSNumber(value: ModelShape.decoderFrameCount)], dataType: .float16)
-        mask.withUnsafeMutableBufferPointer(ofType: Float16.self) { buffer, strides in
-            for frame in 0 ..< ModelShape.decoderFrameCount {
-                buffer[frame * strides[3]] = frame < realFrameCount ? 0 : ModelShape.disallowedScore
-            }
+        let mask = try MLMultiArray.makeZeroed(shape: [1, 1, 1, ModelShape.decoderFrameCount], dataType: .float16)
+        mask.withUnsafeMutableBufferPointer(ofType: Float16.self) { buffer, _ in
+            buffer[realFrameCount...].update(repeating: ModelShape.disallowedScore)
         }
         return mask
     }

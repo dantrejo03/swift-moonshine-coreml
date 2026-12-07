@@ -2,9 +2,10 @@
 
 A Swift package for on-device speech-to-text with
 [Moonshine Streaming Tiny](https://huggingface.co/UsefulSensors/moonshine-streaming-tiny) (English), converted to
-Core ML for the Neural Engine. It runs the [Core ML models](https://huggingface.co/dantrejo03/moonshine-coreml) and
-turns a recording of up to 15 s into text, a whole recording at a time. On an Apple Watch Series 9, a 9.6 s recording
-transcribes in 354 ms.
+Core ML for the Neural Engine. Its product, `MoonshineBatch`, runs the batch conversion of the
+[Core ML models](https://huggingface.co/dantrejo03/moonshine-streaming-tiny-coreml): it turns a recording of up to
+15 s into text once the recording ends, push-to-talk style. On an Apple Watch Series 9, a 9.6 s recording transcribes
+in 354 ms.
 
 ## Requirements
 
@@ -19,50 +20,51 @@ In Xcode, choose File > Add Package Dependencies and enter `https://github.com/d
 In a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/dantrejo03/swift-moonshine-coreml.git", from: "0.3.0"),
+.package(url: "https://github.com/dantrejo03/swift-moonshine-coreml.git", from: "0.1.0"),
 ```
 
-and add the `MoonshineCoreML` product to your target. The models are a separate download, below.
+and add `.product(name: "MoonshineBatch", package: "swift-moonshine-coreml")` to your target. The models are a
+separate download, below.
 
 ## Models
 
-The Core ML models, the decoder's tables and the tokenizer aren't in this repo or in the Swift package. They're on
-Hugging Face as [dantrejo03/moonshine-coreml](https://huggingface.co/dantrejo03/moonshine-coreml), and
-`scripts/download_models.sh` downloads the release this version of the package works with:
+The Core ML models, the decoder's tables and the tokenizer aren't in this repo or in the Swift package. They're in the
+`batch/` folder of [dantrejo03/moonshine-streaming-tiny-coreml](https://huggingface.co/dantrejo03/moonshine-streaming-tiny-coreml)
+on Hugging Face (its `streaming/` folder holds another conversion, which this package doesn't run).
+`scripts/download_models.sh` downloads them at the commit this version of the package works with. It needs only
+`curl`:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install huggingface_hub   # once, for the Hugging Face CLI
 scripts/download_models.sh
 ```
 
-That puts six things side by side in `Models/` at the top of the repo (gitignored): `AudioEncoder.mlpackage`,
+That puts six things side by side in `Models/batch/` at the top of the repo (gitignored): `AudioEncoder.mlpackage`,
 `TextDecoder.mlpackage`, the decoder's tables `audio_positions.f32`, `rotary_cos.f32` and `rotary_sin.f32`, and
-`tokenizer.json`. **Keep them there:** code in this repo that needs the models looks in `Models/` and nowhere else.
-The script pins one release by its commit. Run it again whenever a change to it comes in: it replaces `Models/` with
-that release. Hugging Face caches what it downloads, so a run that changes nothing is instant. (Instead of the virtual
-environment, `brew install huggingface-cli` works too.)
+`tokenizer.json`. **Keep them there:** the tests look in `Models/batch/` and nowhere else. The script never overwrites
+the folder, so when a change to the script pins another commit, delete the folder and run it again.
 
 To use the models in an app, download them into a folder of the app's own:
 
 ```sh
-scripts/download_models.sh ~/Developer/MyApp/Models
+scripts/download_models.sh --destination ~/Developer/MyApp/Models
 ```
 
-Add all six to the app's target, and pass `Bundle.main.resourceURL` to `Moonshine.Transcriber(modelsDirectory:)`.
-Xcode compiles each `.mlpackage` into the `.mlmodelc` the transcriber loads; a watch can't compile models itself. The
-script replaces the folder it's given, so don't point it at a folder that holds anything else.
+That makes `~/Developer/MyApp/Models/batch/`. Add all six to the app's target, as files rather than a folder
+reference, so that they end up side by side in the app's resources, and pass `Bundle.main.resourceURL` to
+`Moonshine.BatchTranscriber(modelsDirectory:)`. Xcode compiles each `.mlpackage` into the `.mlmodelc` the
+transcriber loads; a watch can't compile models itself.
 
 Loading checks that every file is there, and that each model's inputs and outputs have the shapes the code expects. It
-doesn't check which release the models are from: they carry no version. A release with other weights but the same
-shapes loads without an error and can transcribe wrongly, so use the release the script downloads.
+doesn't check which commit the models are from: they carry no version. Models with other weights but the same shapes
+load without an error and can transcribe wrongly, so use the ones the script downloads.
 
 ## Usage
 
 ```swift
-import MoonshineCoreML
+import MoonshineBatch
 
 // Load once, for example at launch. The first load on a device takes seconds while Core ML prepares the models.
-let transcriber = try await Moonshine.Transcriber(modelsDirectory: Bundle.main.resourceURL!)
+let transcriber = try await Moonshine.BatchTranscriber(modelsDirectory: Bundle.main.resourceURL!)
 
 // After the recording ends: 16 kHz mono Floats in [-1, 1], at most 15 s.
 let text = try await transcriber.transcribe(recordedSamples)
@@ -71,12 +73,14 @@ let text = try await transcriber.transcribe(recordedSamples)
 The package doesn't record audio. Capture it with `AVAudioEngine` and convert it to 16 kHz mono `Float` with
 `AVAudioConverter`.
 
-`Moonshine.Transcriber` is an actor. Its Core ML work runs on its own serial queue, never on the caller's thread, so
-calling it from the main actor doesn't block the UI. It transcribes one recording at a time, and can be reused for as
-many as you like.
+`Moonshine.BatchTranscriber` is an actor. Its Core ML work runs on its own serial queue, never on the caller's thread,
+so calling it from the main actor doesn't block the UI. It transcribes one recording at a time, and can be reused for
+as many as you like.
 
-- **Recording length:** at most 15 s (`Moonshine.Transcriber.maximumRecordingDuration`). Longer audio throws; split it
-  into several recordings.
+- **Recording length:** at most 15 s (`Moonshine.BatchTranscriber.maximumRecordingDuration`). Longer audio throws;
+  split it into several recordings.
+- **Measuring:** `transcribeWithTiming(_:)` also returns how long each part of the transcription took, and
+  `modelLoadDurations` how long loading each model took.
 - **Errors:** every failure is a `Moonshine.Error` whose description says what went wrong.
 
 ## Checking the device
@@ -95,25 +99,24 @@ again when any of them changes: an OS update can change how Core ML runs a model
 
 ## Checking your models
 
-The tests in this repo check the downloaded models end to end. From a clone, with the models in `Models/`:
+The tests in this repo check the downloaded models end to end. From a clone, with the models in `Models/batch/`:
 
 ```sh
 swift test
 ```
 
 They check that the models load and have the shapes the code expects, that the tokenizer gives the original model's
-text, and that 5 LibriSpeech recordings of 1.3 to 15 s transcribe to exactly the original model's tokens, twice
-through one transcriber. That takes about 15 s on an Apple silicon Mac. Without `Models/`, the tests that need the
-models are skipped and the rest still run.
+text, that the on-device check passes on the Mac, and that 5 LibriSpeech recordings of 1.3 to 15 s transcribe to
+exactly the original model's tokens, twice through one transcriber. That takes about 15 s on an Apple silicon Mac.
+Without the models, the tests that need them are skipped and the rest still run.
 
 ## Versions
 
-Each package version works with one model release, which its `scripts/download_models.sh` downloads:
+Each package version works with one commit of the Hugging Face repo, which its `scripts/download_models.sh` downloads:
 
-| Package      | Models                                                                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1.0, 0.2.0 | [moonshine-streaming-tiny-coreml](https://huggingface.co/dantrejo03/moonshine-streaming-tiny-coreml) v1.1: the streaming conversion, with tentative transcripts while audio arrives |
-| 0.3.0        | [moonshine-coreml](https://huggingface.co/dantrejo03/moonshine-coreml) at `30f5709`: push-to-talk                                                                                   |
+| Package | Models                                                                                                                        |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 0.1.0   | `batch/` of [moonshine-streaming-tiny-coreml](https://huggingface.co/dantrejo03/moonshine-streaming-tiny-coreml) at `a6be717` |
 
 ## Performance
 

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MoonshineCoreML
+@testable import MoonshineCore
 
 /// The tokenizer on a small hand-written tokenizer.json with the real one's structure. The expected texts are what
 /// Hugging Face's tokenizer.decode(ids, skip_special_tokens=True) gives for the same pieces in the real tokenizer.
@@ -34,8 +34,8 @@ struct TokenizerTests {
             """#.utf8)
     }
 
-    static func makeTokenizer() throws -> Tokenizer {
-        try Tokenizer(tokenizerFileData: tokenizerFile(), vocabularySize: 16)
+    static func makeTokenizer() throws -> Moonshine.Tokenizer {
+        Moonshine.Tokenizer(tokens: try loadTokenTable(fromTokenizerFileData: tokenizerFile(), vocabularySize: 16))
     }
 
     @Test(arguments: [
@@ -48,33 +48,33 @@ struct TokenizerTests {
         ([6, 6, 4, 5], "\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}"),
         ([1, 2], ""),
     ])
-    func decodesAsHuggingFaceDoes(tokenIDs: [Int], expectedText: String) throws {
-        #expect(try Self.makeTokenizer().text(forTokenIDs: tokenIDs) == expectedText)
+    func decodesAsHuggingFaceDoes(example: (tokenIDs: [Int], expectedText: String)) throws {
+        #expect(try Self.makeTokenizer().text(fromTokenIDs: example.tokenIDs) == example.expectedText)
     }
 
     /// ί with tonos and with oxia are canonically equivalent, so Swift's == can't tell them apart: compare scalars.
     @Test func canonicallyEquivalentPiecesStayDistinct() throws {
         let tokenizer = try Self.makeTokenizer()
-        #expect(try tokenizer.text(forTokenIDs: [14]).unicodeScalars.map(\.value) == [0x03AF])
-        #expect(try tokenizer.text(forTokenIDs: [15]).unicodeScalars.map(\.value) == [0x1F77])
+        #expect(try tokenizer.text(fromTokenIDs: [14]).unicodeScalars.map(\.value) == [0x03AF])
+        #expect(try tokenizer.text(fromTokenIDs: [15]).unicodeScalars.map(\.value) == [0x1F77])
     }
 
     @Test func tokenOutsideTheVocabularyIsAnError() throws {
         let tokenizer = try Self.makeTokenizer()
-        #expect(throws: Moonshine.Error.self) { try tokenizer.text(forTokenIDs: [16]) }
+        #expect(throws: Moonshine.Error.self) { try tokenizer.text(fromTokenIDs: [16]) }
     }
 
     @Test func anotherDecoderChainIsAnError() {
         let withoutStrip = #"{"type": "Sequence", "decoders": [{"type": "Replace", "pattern": {"String": "▁"}, "content": " "}, {"type": "ByteFallback"}, {"type": "Fuse"}]}"#
         let error = #expect(throws: Moonshine.Error.self) {
-            try Tokenizer(tokenizerFileData: Self.tokenizerFile(decoderChain: withoutStrip), vocabularySize: 16)
+            try loadTokenTable(fromTokenizerFileData: Self.tokenizerFile(decoderChain: withoutStrip), vocabularySize: 16)
         }
         #expect(error?.description.contains("decoder chain") == true)
     }
 
     @Test func aVocabularyThatDoesntCoverTheModelsIsAnError() {
         let error = #expect(throws: Moonshine.Error.self) {
-            try Tokenizer(tokenizerFileData: Self.tokenizerFile(), vocabularySize: 17)
+            try loadTokenTable(fromTokenizerFileData: Self.tokenizerFile(), vocabularySize: 17)
         }
         #expect(error?.description.contains("no text for 1 of the model's 17 token ids, starting with 16") == true)
     }

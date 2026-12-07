@@ -10,7 +10,7 @@ About 1.7 MB.
 
 `clips.json` lists 6 recordings, but only 5 have their audio here:
 
-- `7729-102255-0028.f32` is in `Sources/MoonshineCoreML/Resources/`, because the on-device check ships it.
+- `7729-102255-0028.f32` is in `Sources/MoonshineBatch/Resources/`, because the on-device check ships it.
 - `4507-16021-0047` is 35 s, longer than the transcriber takes, so its audio (2.2 MB) is left out.
 
 Both files come unchanged from `data/watch_benchmark/` in the conversion repo

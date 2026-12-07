@@ -1,5 +1,5 @@
 import Testing
-@testable import MoonshineCoreML
+@testable import MoonshineBatch
 
 /// The on-device check's data, without the models. DownloadedModelsTests runs the check itself.
 struct DeviceCheckTests {
