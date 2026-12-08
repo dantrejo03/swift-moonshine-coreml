@@ -120,8 +120,13 @@ Each package version works with one commit of the Hugging Face repo, which its `
 
 ## Performance
 
-Measured on an Apple Watch Series 9 (watchOS 26.3) with the same pipeline, in the benchmark app of the conversion repo
-([moonshine-coreml](https://github.com/dantrejo03/moonshine-coreml)). Medians of 5 runs per recording, after 1 warm-up:
+These are benchmark numbers, measured under the best conditions for the package: a Release build, an app that does
+nothing but transcribe, one warm-up run per recording and the median of 5 timed runs. An app that also records audio
+and draws its screen, or a watch that's warm or in Low Power Mode, will see longer times.
+
+They were measured on an Apple Watch Series 9 (watchOS 26.3) with the same pipeline, in the benchmark app of the
+conversion repo ([moonshine-coreml](https://github.com/dantrejo03/moonshine-coreml)). The benchmark below measures them
+from this package's own code:
 
 | Recording | From the end of the recording to the text |
 | --------- | ----------------------------------------- |
@@ -134,6 +139,25 @@ Measured on an Apple Watch Series 9 (watchOS 26.3) with the same pipeline, in th
 - Each decoder step takes 12.3 ms, from the first token to the last.
 - Memory: 24 MB while transcribing, 29 MB at peak.
 - Loading the models took 15 s.
+
+### Running the benchmark
+
+`Benchmark/` holds a watch app that runs the package and nothing else. It isn't part of the package: `Package.swift`
+doesn't list it, so apps that use the package never build it. With the models downloaded:
+
+```sh
+open Benchmark/MoonshineBatchBenchmark.xcodeproj
+```
+
+Choose your team under Signing & Capabilities, choose your watch as the run destination, and run: the scheme builds
+for Release. Keep the app in front until it says Done. It loads the models, timing each, then runs the on-device check
+and stops if that fails, since times for wrong transcripts mean nothing. Then it transcribes each LibriSpeech recording
+of the tests once to warm up and 5 more times, checking every transcript against Hugging Face's. The watch shows each
+recording's median; Xcode's console has every run, part by part, in lines that start with `benchmark |`.
+
+The first launch after an install includes Core ML preparing the models for the watch, so only later launches give
+comparable load times. Simulators can't run the benchmark: Core ML computes these models wrongly there, and the
+on-device check stops it.
 
 ## Accuracy
 

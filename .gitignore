@@ -4,3 +4,4 @@
 .venv/
 # Downloaded by scripts/download_models.sh.
 /Models/
+xcuserdata/
