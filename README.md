@@ -5,7 +5,7 @@ A Swift package for on-device speech-to-text with
 Core ML for the Neural Engine. Its product, `MoonshineBatch`, runs the batch conversion of the
 [Core ML models](https://huggingface.co/dantrejo03/moonshine-streaming-tiny-coreml): it turns a recording of up to
 15 s into text once the recording ends, push-to-talk style. On an Apple Watch Series 9, a 9.6 s recording transcribes
-in 354 ms.
+in 359 ms.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ load without an error and can transcribe wrongly, so use the ones the script dow
 ```swift
 import MoonshineBatch
 
-// Load once, for example at launch. The first load on a device takes seconds while Core ML prepares the models.
+// Load once, for example at launch: on an Apple Watch Series 9 it takes about 15 s.
 let transcriber = try await Moonshine.BatchTranscriber(modelsDirectory: Bundle.main.resourceURL!)
 
 // After the recording ends: 16 kHz mono Floats in [-1, 1], at most 15 s.
@@ -124,21 +124,21 @@ These are benchmark numbers, measured under the best conditions for the package:
 nothing but transcribe, one warm-up run per recording and the median of 5 timed runs. An app that also records audio
 and draws its screen, or a watch that's warm or in Low Power Mode, will see longer times.
 
-They were measured on an Apple Watch Series 9 (watchOS 26.3) with the same pipeline, in the benchmark app of the
-conversion repo ([moonshine-coreml](https://github.com/dantrejo03/moonshine-coreml)). The benchmark below measures them
-from this package's own code:
+They were measured with the benchmark below on an Apple Watch Series 9 (watchOS 26.3). Every run gave Hugging Face's
+transcript, and the watch's thermal state stayed nominal throughout.
 
 | Recording | From the end of the recording to the text |
 | --------- | ----------------------------------------- |
 | 1.3 s     | 72 ms                                     |
-| 3.7 s     | 175 ms                                    |
-| 5.8 s     | 279 ms                                    |
-| 9.6 s     | 354 ms                                    |
-| 15.0 s    | 919 ms                                    |
+| 3.7 s     | 166 ms                                    |
+| 5.8 s     | 284 ms                                    |
+| 9.6 s     | 359 ms                                    |
+| 15.0 s    | 925 ms                                    |
 
-- Each decoder step takes 12.3 ms, from the first token to the last.
-- Memory: 24 MB while transcribing, 29 MB at peak.
-- Loading the models took 15 s.
+- Each decoder step takes about 12.5 ms: each recording's median is between 12.2 and 12.6 ms, except 14.1 ms on the
+  1.3 s one.
+- Memory: 20 MB while transcribing, 23 MB at peak.
+- Loading the models took 14.6 s.
 
 ### Running the benchmark
 
@@ -155,8 +155,7 @@ and stops if that fails, since times for wrong transcripts mean nothing. Then it
 of the tests once to warm up and 5 more times, checking every transcript against Hugging Face's. The watch shows each
 recording's median; Xcode's console has every run, part by part, in lines that start with `benchmark |`.
 
-The first launch after an install includes Core ML preparing the models for the watch, so only later launches give
-comparable load times. Simulators can't run the benchmark: Core ML computes these models wrongly there, and the
+Simulators can't run the benchmark: Core ML computes these models wrongly there, and the
 on-device check stops it.
 
 ## Accuracy

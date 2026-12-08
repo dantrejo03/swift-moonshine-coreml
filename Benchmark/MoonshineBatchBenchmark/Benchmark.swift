@@ -85,9 +85,9 @@ final class Benchmark {
 
     private let logger = Logger(subsystem: "com.dantrejo03.MoonshineBatchBenchmark", category: "benchmark")
 
+    /// Xcode's console shows these lines, and so does Console.app when the watch isn't attached to Xcode.
     private func log(_ line: String) {
         logger.notice("benchmark | \(line, privacy: .public)")
-        print("benchmark | \(line)")
     }
 }
 
